@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Node / Web
+node_modules/
+apps/web/dist/
+apps/web/playwright-report/
+apps/web/test-results/
+*.tsbuildinfo
+
+# Local DB & Env
+*.db
+*.sqlite
+*.sqlite3
+.env
+!.env.example
+
+# OS / IDE
+.DS_Store
+Thumbs.db
