@@ -48,6 +48,9 @@ class InstrumentOut(ORMModel):
     is_synthetic: bool
     latest_price_inr: Decimal | None = None
     latest_priced_at: datetime | None = None
+    etf_selection_status: str | None = None
+    etf_is_excluded: bool | None = None
+    etf_rationale: str | None = None
 
 
 class AllocationItem(BaseModel):
@@ -84,6 +87,12 @@ class PortfolioOut(ORMModel):
     name: str
     currency: str
     initial_investment_inr: Decimal
+    high_water_mark_inr: Decimal = Decimal("0.0000")
+    last_value_inr: Decimal = Decimal("0.0000")
+    current_drawdown_pct: Decimal = Decimal("0.0000")
+    volatility_30d_pct: Decimal = Decimal("0.0000")
+    benchmark_tracking_error_pct: Decimal = Decimal("0.0000")
+    last_monitored_at: datetime | None = None
     status: str
     created_at: datetime
     allocations: list[AllocationOut] = []

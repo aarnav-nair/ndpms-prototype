@@ -2,6 +2,8 @@
 from datetime import timedelta
 from decimal import Decimal
 import hashlib
+import json
+import math
 from pathlib import Path
 import sys
 
@@ -37,8 +39,10 @@ from app.models import (  # noqa: E402
     InvestmentMandate,
     KycCase,
     KycDocument,
+    EtfUniverseDetail,
     MandateVersion,
     Order,
+    PortfolioReviewLog,
     OrderEvent,
     Portfolio,
     PortfolioAllocation,
@@ -53,6 +57,9 @@ from app.models import (  # noqa: E402
     ValuationSnapshot,
 )
 from app.services.audit_service import record_audit_event  # noqa: E402
+from app.services.etf_selection_service import evaluate_etf  # noqa: E402
+from app.services.momentum_service import compute_and_persist_instrument_momentum  # noqa: E402
+from app.services.monitoring_service import recompute_portfolio_metrics, scan_portfolio_alerts  # noqa: E402
 from app.services.statement_service import generate_portfolio_statement  # noqa: E402
 
 DEMO_PASSWORD = "DemoUser@2026!"
@@ -115,6 +122,23 @@ def seed_all(db: Session) -> dict:
         ("MAX_PRIM_FIXED_FEE_PCT", "PRIM Fixed Management Fee Cap (% p.a.)", "1.0000", "SEBI PR 59/2026 1.2.1.5.2(vi) [Circular Awaited]"),
         ("DIRECT_PLAN_ONLY", "Direct Mutual Fund Plans Only", "true", "SEBI (PM) Regs 2026 Reg 17(1)(g) & Reg 32"),
         ("ALLOW_SIF_INSTRUMENTS", "Allow SIF Instruments (Future Scope)", "false", "Employer Scope: MF Direct & ETF Only"),
+        ("ETF_MIN_AUM_CR", "ETF Minimum AUM (INR Cr)", "500.0000", "ETF Due Diligence: Tradability Baseline"),
+        ("ETF_MIN_AVG_VOLUME_CR", "ETF Min Average Daily Volume (INR Cr)", "0.5000", "ETF Due Diligence: Market Liquidity Floor"),
+        ("ETF_MAX_TRACKING_ERROR_PCT", "ETF Max Tracking Error (%)", "2.0000", "ETF Due Diligence: Efficiency Ceiling"),
+        ("ETF_MAX_SPREAD_PCT", "ETF Max Bid-Ask Spread (%)", "1.0000", "ETF Due Diligence: Execution Cost Guard"),
+        ("ETF_MAX_CONCENTRATION_PCT", "ETF Max Top-10 Index Concentration (%)", "75.0000", "ETF Due Diligence: Diversification Guard"),
+        ("ETF_MAX_PREMIUM_DISCOUNT_PCT", "ETF Max iNAV Premium/Discount (%)", "1.5000", "ETF Due Diligence: Fair-Value Dislocation"),
+        ("ENFORCE_ETF_EXCLUSION_GATE", "Block Excluded ETFs in Portfolios & Proposals", "true", "ETF Selection Governance Gate"),
+        ("RISK_CONSERVATIVE_MAX_HORIZON_YRS", "Conservative Profile Max Horizon Threshold (Years)", "5", "Suitability Profiling Assumption"),
+        ("RISK_CONSERVATIVE_MAX_EQUITY_PCT", "Conservative Max Equity Exposure (%)", "60.0000", "Risk Guardrail: Capital Preservation"),
+        ("RISK_MODCON_MAX_EQUITY_PCT", "Moderately Conservative Max Equity Exposure (%)", "80.0000", "Risk Guardrail: Balanced Caution"),
+        ("RISK_CONSERVATIVE_MAX_TACTICAL_PCT", "Conservative Max Tactical Momentum ETF (%)", "10.0000", "Risk Guardrail: Satellite Cap"),
+        ("RISK_MODCON_MAX_TACTICAL_PCT", "Moderately Conservative Max Tactical Momentum ETF (%)", "20.0000", "Risk Guardrail: Satellite Cap"),
+        ("ENFORCE_RISK_PROFILE_CAPS", "Enforce Client Risk Profile Equity/Tactical Caps", "true", "Non-Discretionary Suitability Control"),
+        ("MONITOR_DRAWDOWN_REVIEW_PCT", "Portfolio Drawdown Review Trigger (%)", "10.0000", "Ongoing Portfolio Risk Monitoring Policy"),
+        ("MONITOR_DRAWDOWN_HIGH_RISK_PCT", "Portfolio Drawdown High-Risk Alert (%)", "20.0000", "Ongoing Portfolio Risk Escalation Policy"),
+        ("MONITOR_VOLATILITY_ALERT_PCT", "30-Day Annualized Volatility Alert Threshold (%)", "22.0000", "Portfolio Risk Monitoring Policy"),
+        ("MOMENTUM_EXIT_THRESHOLD_SCORE", "ETF Momentum Exit Alert Score Threshold (0-100)", "50", "Quantitative Momentum Signal Policy"),
     ]:
         db.add(ComplianceRule(code=code, name=name, threshold_value=thresh, source_citation=cite, is_enabled=True))
 
@@ -186,9 +210,65 @@ def seed_all(db: Session) -> dict:
         ("DEMO-MF-FLEX-001", "Demo Associate Flexi Cap Fund (Direct)", "MF_DIRECT", "Flexi Cap Equity", "Demo Group Associate AMC", True, True, False, "MUTUAL_FUND_RTA_SIMULATOR", "HIGH", Decimal("5000.0000"), 1, Decimal("0.4500"), Decimal("86.4000")),
         ("DEMO-ETF-EQ-001", "Demo Broad Market ETF", "ETF", "Nifty-Style Equity ETF", "Demo Index ETF AMC", False, False, False, "ETF_EXCHANGE_SIMULATOR", "HIGH", Decimal("1000.0000"), 1, Decimal("0.0700"), Decimal("248.0000")),
         ("DEMO-ETF-GOLD-001", "Demo Gold ETF", "ETF", "Commodity Gold ETF", "Demo Bullion AMC", False, False, False, "ETF_EXCHANGE_SIMULATOR", "MODERATE", Decimal("1000.0000"), 1, Decimal("0.3500"), Decimal("74.5000")),
+        ("DEMO-ETF-SENSEX-001", "Demo Sensex 30 ETF", "ETF", "Large Cap Index ETF", "Demo Sovereign ETF AMC", False, False, False, "ETF_EXCHANGE_SIMULATOR", "HIGH", Decimal("1000.0000"), 1, Decimal("0.0500"), Decimal("820.0000")),
+        ("DEMO-ETF-MOM-001", "Demo Alpha Momentum 30 ETF", "ETF", "Tactical Momentum Equity", "Demo Quant ETF AMC", False, False, False, "ETF_EXCHANGE_SIMULATOR", "HIGH", Decimal("1000.0000"), 1, Decimal("0.2800"), Decimal("185.0000")),
+        ("DEMO-ETF-SMALL-001", "Demo Thin-Liquidity Smallcap ETF", "ETF", "Small Cap Equity ETF", "Demo Boutique ETF AMC", False, False, False, "ETF_EXCHANGE_SIMULATOR", "VERY_HIGH", Decimal("1000.0000"), 1, Decimal("0.4200"), Decimal("112.0000")),
         ("DEMO-SIF-EQ-001", "Demo Long-Short SIF (Future Scope)", "SIF", "Specialized Investment Fund", "Demo Alpha AMC", True, False, True, "MUTUAL_FUND_RTA_SIMULATOR", "VERY_HIGH", Decimal("1000000.0000"), 1, Decimal("0.9000"), Decimal("105.0000")),
     ]
     instruments: dict[str, Instrument] = {}
+
+    def _seed_price_history(inst: Instrument, latest_px: Decimal, mode: str) -> None:
+        bars = 260
+        end_px = float(latest_px)
+        prices_out: list[float] = []
+        for idx in range(bars):
+            t = idx / (bars - 1)  # 0.0 -> 1.0 (oldest -> newest)
+            wave = math.sin(idx * 0.22) * 0.012 + math.cos(idx * 0.09) * 0.008
+            if mode == "UPTREND":
+                base = end_px * (0.78 + 0.22 * t)
+                val = base * (1.0 + wave * 0.7)
+            elif mode == "STEADY_DEBT":
+                base = end_px * (0.935 + 0.065 * t)
+                val = base * (1.0 + wave * 0.1)
+            elif mode == "MOM_EXIT":
+                # Rallied first 185 days to peak ~1.22x end_px, then pulled back below 200-DMA
+                if idx < 185:
+                    sub_t = idx / 184.0
+                    base = end_px * (0.96 + 0.26 * sub_t)
+                else:
+                    sub_t = (idx - 185) / (bars - 1 - 185)
+                    base = end_px * (1.22 - 0.22 * sub_t)
+                val = base * (1.0 + wave * 0.5)
+            else:  # MILD_UP
+                base = end_px * (0.86 + 0.14 * t)
+                val = base * (1.0 + wave * 0.6)
+            prices_out.append(val)
+        prices_out[-1] = end_px
+
+        for idx, pval in enumerate(prices_out):
+            days_ago = (bars - 1) - idx
+            ts = (now - timedelta(hours=2)) if days_ago == 0 else (now - timedelta(days=days_ago, hours=6))
+            db.add(
+                InstrumentPrice(
+                    instrument_id=inst.id,
+                    nav_or_price_inr=Decimal(f"{pval:.4f}"),
+                    source_label="SYNTHETIC_HISTORY" if days_ago > 0 else "SYNTHETIC_DEMO_FEED",
+                    priced_at=ts,
+                )
+            )
+
+    history_modes = {
+        "DEMO-MF-EQ-001": "UPTREND",
+        "DEMO-MF-DEBT-001": "STEADY_DEBT",
+        "DEMO-MF-FLEX-001": "MILD_UP",
+        "DEMO-ETF-EQ-001": "UPTREND",
+        "DEMO-ETF-GOLD-001": "MILD_UP",
+        "DEMO-ETF-SENSEX-001": "UPTREND",
+        "DEMO-ETF-MOM-001": "MOM_EXIT",
+        "DEMO-ETF-SMALL-001": "MOM_EXIT",
+        "DEMO-SIF-EQ-001": "MILD_UP",
+    }
+
     for code, name, itype, cat, amc, direct, assoc, sif, chan, risk, min_ord, lot, ter, px in inst_specs:
         inst = Instrument(
             code=code,
@@ -210,9 +290,45 @@ def seed_all(db: Session) -> dict:
         )
         db.add(inst)
         db.flush()
-        db.add(InstrumentPrice(instrument_id=inst.id, nav_or_price_inr=px, priced_at=now - timedelta(hours=2)))
+        _seed_price_history(inst, px, history_modes.get(code, "MILD_UP"))
         instruments[code] = inst
     db.flush()
+
+    etf_meta_specs = [
+        ("DEMO-ETF-EQ-001", "INF999D01EQ1", "DEMOEQETF", "EQUITY", "Nifty 50 TRI (Synthetic)", "Demo Index ETF AMC", "PHYSICAL_FULL", Decimal("4063.0000"), Decimal("16.5000"), Decimal("0.0400"), Decimal("0.0800"), Decimal("-0.0500"), Decimal("247.9000"), Decimal("57.2000"), {"Financials": 33.4, "IT": 14.1, "Energy": 11.8, "Consumer": 12.2}, False, False, False),
+        ("DEMO-ETF-SENSEX-001", "INF999D01SN1", "DEMOSENSEX", "EQUITY", "BSE Sensex TRI (Synthetic)", "Demo Sovereign ETF AMC", "PHYSICAL_FULL", Decimal("6250.0000"), Decimal("12.8000"), Decimal("0.0300"), Decimal("0.0600"), Decimal("-0.0300"), Decimal("819.8500"), Decimal("62.0000"), {"Financials": 38.0, "IT": 16.5, "Energy": 12.0, "Autos": 8.5}, False, False, False),
+        ("DEMO-ETF-GOLD-001", "INF999D01GL1", "DEMOGOLD", "COMMODITY", "LBMA Domestic Gold Spot (Synthetic)", "Demo Bullion AMC", "PHYSICAL_BULLION", Decimal("2150.0000"), Decimal("6.4000"), Decimal("0.1200"), Decimal("0.2200"), Decimal("-0.1800"), Decimal("74.4200"), Decimal("100.0000"), {"Physical Gold Bullion": 100.0}, False, False, False),
+        ("DEMO-ETF-MOM-001", "INF999D01MM1", "DEMOMOM30", "EQUITY", "Nifty200 Momentum 30 (Synthetic)", "Demo Quant ETF AMC", "PHYSICAL_FULL", Decimal("1420.0000"), Decimal("4.1000"), Decimal("0.1800"), Decimal("0.3100"), Decimal("-0.2400"), Decimal("184.8000"), Decimal("54.5000"), {"Industrials": 24.0, "Financials": 22.0, "Pharma": 18.0, "IT": 15.0}, False, False, True),
+        ("DEMO-ETF-SMALL-001", "INF999D01SM1", "DEMOSMALL", "EQUITY", "Nifty Smallcap 250 (Synthetic)", "Demo Boutique ETF AMC", "PHYSICAL_SAMPLING", Decimal("50.0000"), Decimal("0.0200"), Decimal("1.5000"), Decimal("2.4500"), Decimal("-1.1000"), Decimal("109.9000"), Decimal("28.0000"), {"Industrials": 21.0, "Materials": 18.0, "Chemicals": 14.0}, False, False, False),
+    ]
+    for (
+        ecode, isin, ticker, aclass, p_idx, prov, rep, aum, vol, spread, te, td, inav, conc, sec, cpty, zv, tac
+    ) in etf_meta_specs:
+        db.add(
+            EtfUniverseDetail(
+                instrument_id=instruments[ecode].id,
+                isin=isin,
+                ticker=ticker,
+                asset_class=aclass,
+                primary_index=p_idx,
+                provider=prov,
+                replication_method=rep,
+                aum_cr=aum,
+                avg_daily_volume_cr=vol,
+                bid_ask_spread_pct=spread,
+                tracking_error_pct=te,
+                tracking_diff_pct=td,
+                inav_inr=inav,
+                top10_concentration_pct=conc,
+                sector_weights_json=json.dumps(sec),
+                counterparty_risk_flag=cpty,
+                zero_volume_flag=zv,
+                is_tactical_momentum=tac,
+            )
+        )
+    db.flush()
+    for ecode in ["DEMO-ETF-EQ-001", "DEMO-ETF-SENSEX-001", "DEMO-ETF-GOLD-001", "DEMO-ETF-MOM-001", "DEMO-ETF-SMALL-001"]:
+        evaluate_etf(db, instruments[ecode].id)
 
     # 7. Clients (3 Synthetic Investors)
     def _create_client(
@@ -266,14 +382,41 @@ def seed_all(db: Session) -> dict:
         db.add(KycDocument(kyc_case_id=kc.id, doc_type="SYNTHETIC_PAN", synthetic_ref=f"REF-{pan}", status=kyc_status))
         db.add(KycDocument(kyc_case_id=kc.id, doc_type="SYNTHETIC_BANK_PROOF", synthetic_ref=f"BANK-{code}", status=kyc_status))
 
+        is_cons = risk_cat == "CONSERVATIVE"
         db.add(
             RiskProfile(
                 client_id=c.id,
                 score=score,
                 risk_category=risk_cat,
-                horizon_years=7,
-                investment_objective="Long-term wealth compounding via direct MFs and low-cost ETFs (Demo)",
-                liquidity_need="MODERATE",
+                horizon_years=4 if is_cons else 7,
+                investment_objective=(
+                    "Capital preservation & inflation-beating income via Direct Debt/Core Index (Demo)"
+                    if is_cons
+                    else "Long-term wealth compounding via direct MFs and low-cost ETFs (Demo)"
+                ),
+                liquidity_need="HIGH" if is_cons else "MODERATE",
+                goals_json=json.dumps(["CAPITAL_PRESERVATION", "INCOME"] if is_cons else ["BALANCED_GROWTH"]),
+                monthly_income_inr=Decimal("180000.0000") if is_cons else Decimal("320000.0000"),
+                monthly_expense_inr=Decimal("95000.0000") if is_cons else Decimal("120000.0000"),
+                existing_assets_inr=Decimal("4500000.0000") if is_cons else Decimal("8500000.0000"),
+                liabilities_inr=Decimal("900000.0000") if is_cons else Decimal("1200000.0000"),
+                emergency_fund_months=8 if is_cons else 12,
+                loss_tolerance_pct=Decimal("8.0000") if is_cons else Decimal("15.0000"),
+                experience_years=2 if is_cons else 6,
+                risk_capacity_score=44 if is_cons else 72,
+                risk_appetite_score=34 if is_cons else 68,
+                expected_return_range=(
+                    "5-7% p.a. (illustrative non-guaranteed scenario)"
+                    if is_cons
+                    else "7-9% p.a. (illustrative non-guaranteed scenario)"
+                ),
+                max_equity_pct=Decimal("60.0000") if is_cons else Decimal("80.0000"),
+                max_tactical_etf_pct=Decimal("10.0000") if is_cons else Decimal("20.0000"),
+                guardrail_notes=(
+                    "Conservative Guardrails: Equity <= 60%, Tactical ETF <= 10%."
+                    if is_cons
+                    else "Balanced Guardrails (Demo Baseline)."
+                ),
                 assessed_by_user_id=pm.id,
                 assessed_at=now - timedelta(days=9),
             )
@@ -635,6 +778,34 @@ def seed_all(db: Session) -> dict:
         )
     )
 
+    # Compute monitoring & seed simulated HWM/drawdown alert + review + initial momentum signals
+    recompute_portfolio_metrics(db, port1)
+    port2.high_water_mark_inr = Decimal("4550000.0000")
+    port2.last_value_inr = Decimal("4000000.0000")
+    port2.current_drawdown_pct = Decimal("12.0879")
+    port2.volatility_30d_pct = Decimal("13.4200")
+    port2.benchmark_tracking_error_pct = Decimal("4.1500")
+    port2.last_monitored_at = now - timedelta(hours=1)
+    db.flush()
+    scan_portfolio_alerts(db, port2, recompute=False)
+
+    db.add(
+        PortfolioReviewLog(
+            portfolio_id=port1.id,
+            client_id=cli1.id,
+            review_cadence="MONTHLY_INTERNAL",
+            period_label="Dec 2026 (Internal)",
+            portfolio_return_pct=Decimal("0.7952"),
+            drawdown_pct=port1.current_drawdown_pct,
+            summary_notes="Core equity & ETF tranche performing within policy; momentum signals healthy; SEBI quarterly client report scheduled.",
+            reviewer_user_id=pm.id,
+        )
+    )
+    for ecode in ["DEMO-ETF-EQ-001", "DEMO-ETF-GOLD-001", "DEMO-MF-EQ-001", "DEMO-MF-DEBT-001"]:
+        compute_and_persist_instrument_momentum(db, instrument=instruments[ecode], portfolio_id=port1.id)
+    for ecode in ["DEMO-ETF-EQ-001", "DEMO-ETF-SENSEX-001", "DEMO-ETF-MOM-001"]:
+        compute_and_persist_instrument_momentum(db, instrument=instruments[ecode], portfolio_id=port2.id)
+
     record_audit_event(
         db,
         actor_user_id=admin.id,
@@ -642,7 +813,7 @@ def seed_all(db: Session) -> dict:
         action="DEMO_DATA_SEEDED",
         entity_type="System",
         entity_id="seed_demo_data",
-        new_state={"clients": 3, "instruments": 6, "portfolios": 2},
+        new_state={"clients": 3, "instruments": 9, "portfolios": 2},
         correlation_id="seed-init",
     )
     db.commit()
@@ -664,7 +835,7 @@ def seed_all(db: Session) -> dict:
         actor_role="OPERATIONS",
         correlation_id="seed-stmt-2",
     )
-    return {"status": "seeded", "clients": 3, "instruments": 6, "portfolios": 2}
+    return {"status": "seeded", "clients": 3, "instruments": 9, "portfolios": 2}
 
 
 def main() -> None:

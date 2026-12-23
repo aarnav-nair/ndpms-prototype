@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { apiFetch } from "../../lib/api";
 import { formatINR } from "../../lib/format";
 import { Card, ErrorBanner, LoadingState, PageHeader, SuccessBanner } from "../../components/ui";
-import type { ClientItem, InstrumentItem, PortfolioItem } from "../../types/api";
+import type { ClientDetail, ClientItem, InstrumentItem, PortfolioItem } from "../../types/api";
 
 export function OpsPortfolioBuilderPage() {
   const qc = useQueryClient();
@@ -24,6 +24,12 @@ export function OpsPortfolioBuilderPage() {
   });
 
   const [clientId, setClientId] = useState("");
+  const activeClientId = clientId || clientsQ.data?.items[0]?.id || "";
+  const activeClientQ = useQuery({
+    queryKey: ["client", activeClientId],
+    enabled: Boolean(activeClientId),
+    queryFn: () => apiFetch<ClientDetail>(`/clients/${activeClientId}`),
+  });
   const [portName, setPortName] = useState("PRIM Balanced MF & ETF Strategy (Demo)");
   const [initialAmount, setInitialAmount] = useState("2500000");
   const [weights, setWeights] = useState<Record<string, string>>({});
@@ -150,6 +156,13 @@ export function OpsPortfolioBuilderPage() {
                   Total: {totalPct.toFixed(2)}%
                 </span>
               </div>
+              {activeClientQ.data?.latest_risk_profile && (
+                <div className="mb-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] text-sky-900">
+                  Suitability Guardrails ({activeClientQ.data.latest_risk_profile.risk_category}):{" "}
+                  <strong>Equity &le; {activeClientQ.data.latest_risk_profile.max_equity_pct || "60"}%</strong> ?{" "}
+                  <strong>Tactical ETF &le; {activeClientQ.data.latest_risk_profile.max_tactical_etf_pct || "10"}%</strong>
+                </div>
+              )}
               <div className="space-y-2">
                 {instruments.map((inst) => (
                   <div

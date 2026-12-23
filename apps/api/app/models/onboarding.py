@@ -124,10 +124,41 @@ class RiskProfile(Base):
         ForeignKey("clients.id", ondelete="CASCADE"), nullable=False
     )
     score: Mapped[int] = mapped_column(Integer, nullable=False)
-    risk_category: Mapped[str] = mapped_column(String(30), nullable=False)
+    risk_category: Mapped[str] = mapped_column(String(40), nullable=False)
     horizon_years: Mapped[int] = mapped_column(Integer, nullable=False)
     investment_objective: Mapped[str] = mapped_column(String(255), nullable=False)
     liquidity_need: Mapped[str] = mapped_column(String(50), nullable=False, default="MODERATE")
+    goals_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    monthly_income_inr: Mapped[Decimal] = mapped_column(
+        Numeric(18, 4), nullable=False, default=Decimal("0.0000")
+    )
+    monthly_expense_inr: Mapped[Decimal] = mapped_column(
+        Numeric(18, 4), nullable=False, default=Decimal("0.0000")
+    )
+    existing_assets_inr: Mapped[Decimal] = mapped_column(
+        Numeric(18, 4), nullable=False, default=Decimal("0.0000")
+    )
+    liabilities_inr: Mapped[Decimal] = mapped_column(
+        Numeric(18, 4), nullable=False, default=Decimal("0.0000")
+    )
+    emergency_fund_months: Mapped[int] = mapped_column(Integer, nullable=False, default=6)
+    loss_tolerance_pct: Mapped[Decimal] = mapped_column(
+        Numeric(8, 4), nullable=False, default=Decimal("10.0000")
+    )
+    experience_years: Mapped[int] = mapped_column(Integer, nullable=False, default=2)
+    risk_capacity_score: Mapped[int] = mapped_column(Integer, nullable=False, default=50)
+    risk_appetite_score: Mapped[int] = mapped_column(Integer, nullable=False, default=50)
+    expected_return_range: Mapped[str] = mapped_column(
+        String(80), nullable=False, default="5%-7% p.a. (Scenario estimate, not guaranteed)"
+    )
+    max_equity_pct: Mapped[Decimal] = mapped_column(
+        Numeric(8, 4), nullable=False, default=Decimal("60.0000")
+    )
+    max_tactical_etf_pct: Mapped[Decimal] = mapped_column(
+        Numeric(8, 4), nullable=False, default=Decimal("10.0000")
+    )
+    guardrail_notes: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    questionnaire_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
     assessed_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
     assessed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False

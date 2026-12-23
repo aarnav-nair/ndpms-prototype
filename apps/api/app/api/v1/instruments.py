@@ -42,6 +42,9 @@ def _to_instrument_out(inst: Instrument) -> InstrumentOut:
         is_synthetic=inst.is_synthetic,
         latest_price_inr=latest.nav_or_price_inr if latest else None,
         latest_priced_at=latest.priced_at if latest else None,
+        etf_selection_status=inst.etf_scorecard.selection_status if inst.etf_scorecard else None,
+        etf_is_excluded=inst.etf_scorecard.is_excluded if inst.etf_scorecard else None,
+        etf_rationale=inst.etf_scorecard.rationale_summary if inst.etf_scorecard else None,
     )
 
 

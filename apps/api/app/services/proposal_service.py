@@ -20,7 +20,10 @@ from app.models.oversight import NotificationEvent
 from app.models.portfolio import Instrument, InstrumentPrice, Portfolio
 from app.schemas.instruction import CreateProposalRequest, ProposalLineInput, ReviseProposalRequest
 from app.services.audit_service import record_audit_event
-from app.services.compliance_service import validate_instruments_and_evaluate_alerts
+from app.services.compliance_service import (
+    validate_instruments_and_evaluate_alerts,
+    validate_portfolio_exposure_guardrails,
+)
 
 
 def _latest_instrument_price(db: Session, instrument_id: str) -> InstrumentPrice:
@@ -147,6 +150,13 @@ def _build_lines(
 
     validate_instruments_and_evaluate_alerts(
         db, client=client, portfolio=portfolio, mandate=mandate, line_items=compliance_items
+    )
+    proposed_exposure_lines = [
+        (inst, inp.action, amt)
+        for (inst, amt, _pct), inp in zip(compliance_items, line_inputs, strict=True)
+    ]
+    validate_portfolio_exposure_guardrails(
+        db, client=client, portfolio=portfolio, proposed_lines=proposed_exposure_lines
     )
     return lines, total_amount.quantize(Decimal("0.0001"))
 
@@ -371,6 +381,15 @@ def submit_proposal(
     ]
     validate_instruments_and_evaluate_alerts(
         db, client=client, portfolio=portfolio, mandate=mandate, line_items=compliance_items
+    )
+    validate_portfolio_exposure_guardrails(
+        db,
+        client=client,
+        portfolio=portfolio,
+        proposed_lines=[
+            (db.get(Instrument, ln.instrument_id), ln.action, ln.amount_inr) for ln in version.lines
+        ],
+        exclude_proposal_version_id=version.id,
     )
 
     version.status = "SUBMITTED"

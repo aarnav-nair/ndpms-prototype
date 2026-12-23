@@ -75,3 +75,13 @@ erDiagram
 
 - **Class 1 (PII / KYC):** Stored strictly synthetic in prototype; in production encrypted at rest (KMS), KRA/CKYC tokenized, masked in logs, subject to DPDP Rules 2025 (`13 May 2027`) erasure/notice rules & PMLA 5-year post-cessation hold.
 - **Class 2 (Financial Instructions, Ledger & Audit):** Retained minimum **5 years** (`Reg 22`, SEBI PM Regs 2026); production requires immutable WORM object storage + CERT-In 180-day ICT log retention in India.
+
+
+---
+
+## 4. ETF Due Diligence, Risk Profiling, Monitoring & Momentum Extensions
+
+- **`etf_universe` & `etf_scorecards`:** Stores ETF Fit/Efficiency/Tradability metrics (`isin`, `ticker`, `asset_class`, `primary_index`, `aum_cr`, `avg_daily_volume_cr`, `bid_ask_spread_pct`, `tracking_error_pct`, `inav_inr`, `premium_discount_pct`, `sector_weights_json`, `is_tactical_momentum`) and computed `cost_score`, `liquidity_score`, `composite_rank_score`, `is_excluded`, `selection_status`, and `rationale_summary`.
+- **`risk_profiles` extensions:** Stores questionnaire financial/behavioral inputs (`goals_json`, `monthly_income_inr`, `monthly_expense_inr`, `existing_assets_inr`, `liabilities_inr`, `emergency_fund_months`, `loss_tolerance_pct`, `experience_years`), computed `risk_capacity_score`, `risk_appetite_score`, `expected_return_range`, `max_equity_pct`, and `max_tactical_etf_pct`.
+- **`portfolios` monitoring columns + `portfolio_alerts` + `portfolio_reviews`:** Tracks `high_water_mark_inr`, `last_value_inr`, `current_drawdown_pct`, `volatility_30d_pct`, `benchmark_tracking_error_pct`, open/closed alerts, and monthly/quarterly review notes.
+- **`momentum_signals`:** Append-only history of computed 0?100 momentum scores (`BUY_HOLD`, `HOLD`, `WEAK`, `EXIT_RECOMMENDED`, `DATA_UNAVAILABLE`), `sma_50`, `sma_200`, `macd_line`, `macd_signal`, `macd_hist`, `rsi_14`, `adx_14`, `plus_di_14`, `minus_di_14`, `return_3m_pct`, `return_6m_pct`, `return_12m_pct`, and itemized `breakdown_json`.
