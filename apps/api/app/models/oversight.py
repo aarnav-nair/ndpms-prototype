@@ -1,11 +1,15 @@
 from datetime import datetime
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base, utc_now
 from app.core.security import new_uuid
+
+if TYPE_CHECKING:
+    from app.models.portfolio import Portfolio
 
 
 class FeeSchedule(Base):
@@ -175,4 +179,90 @@ class NotificationEvent(Base):
     is_read: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+
+class PortfolioAlert(Base):
+    __tablename__ = "portfolio_alerts"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    portfolio_id: Mapped[str] = mapped_column(
+        ForeignKey("portfolios.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    client_id: Mapped[str] = mapped_column(ForeignKey("clients.id"), nullable=False)
+    alert_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    severity: Mapped[str] = mapped_column(String(20), nullable=False, default="WARNING")
+    metric_value: Mapped[Decimal] = mapped_column(Numeric(12, 4), nullable=False)
+    threshold_value: Mapped[Decimal] = mapped_column(Numeric(12, 4), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="OPEN")
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    resolution_notes: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    resolved_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    portfolio: Mapped["Portfolio"] = relationship("Portfolio", back_populates="alerts")
+
+
+class PortfolioReviewLog(Base):
+    __tablename__ = "portfolio_reviews"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    portfolio_id: Mapped[str] = mapped_column(
+        ForeignKey("portfolios.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    client_id: Mapped[str] = mapped_column(ForeignKey("clients.id"), nullable=False)
+    review_cadence: Mapped[str] = mapped_column(
+        String(30), nullable=False, default="MONTHLY_INTERNAL"
+    )
+    period_label: Mapped[str] = mapped_column(String(60), nullable=False)
+    portfolio_return_pct: Mapped[Decimal] = mapped_column(
+        Numeric(8, 4), nullable=False, default=Decimal("0.0000")
+    )
+    drawdown_pct: Mapped[Decimal] = mapped_column(
+        Numeric(8, 4), nullable=False, default=Decimal("0.0000")
+    )
+    summary_notes: Mapped[str] = mapped_column(Text, nullable=False)
+    reviewer_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+    portfolio: Mapped["Portfolio"] = relationship("Portfolio", back_populates="reviews")
+
+
+class MomentumSignal(Base):
+    __tablename__ = "momentum_signals"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    instrument_id: Mapped[str] = mapped_column(
+        ForeignKey("instruments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    portfolio_id: Mapped[str | None] = mapped_column(
+        ForeignKey("portfolios.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    as_of_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    score: Mapped[int] = mapped_column(Integer, nullable=False)
+    signal: Mapped[str] = mapped_column(String(30), nullable=False)
+    price_inr: Mapped[Decimal] = mapped_column(
+        Numeric(18, 4), nullable=False, default=Decimal("0.0000")
+    )
+    sma_50: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
+    sma_200: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
+    macd_line: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
+    macd_signal: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
+    macd_hist: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
+    rsi_14: Mapped[Decimal | None] = mapped_column(Numeric(8, 4), nullable=True)
+    adx_14: Mapped[Decimal | None] = mapped_column(Numeric(8, 4), nullable=True)
+    plus_di_14: Mapped[Decimal | None] = mapped_column(Numeric(8, 4), nullable=True)
+    minus_di_14: Mapped[Decimal | None] = mapped_column(Numeric(8, 4), nullable=True)
+    return_3m_pct: Mapped[Decimal | None] = mapped_column(Numeric(10, 4), nullable=True)
+    return_6m_pct: Mapped[Decimal | None] = mapped_column(Numeric(10, 4), nullable=True)
+    return_12m_pct: Mapped[Decimal | None] = mapped_column(Numeric(10, 4), nullable=True)
+    breakdown_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    rationale: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    computed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False, index=True
     )

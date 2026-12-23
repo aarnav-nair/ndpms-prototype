@@ -62,7 +62,7 @@ class KycReviewRequest(BaseModel):
 
 class RiskProfileRequest(BaseModel):
     score: int = Field(ge=1, le=100)
-    risk_category: str = Field(pattern="^(CONSERVATIVE|MODERATE|GROWTH)$")
+    risk_category: str = Field(pattern="^(CONSERVATIVE|MODERATELY_CONSERVATIVE|MODERATE|GROWTH)$")
     horizon_years: int = Field(ge=1, le=50)
     investment_objective: str = Field(min_length=5, max_length=255)
     liquidity_need: str = Field(default="MODERATE", max_length=50)
@@ -76,6 +76,21 @@ class RiskProfileOut(ORMModel):
     horizon_years: int
     investment_objective: str
     liquidity_need: str
+    goals_json: str = "[]"
+    monthly_income_inr: Decimal = Decimal("0.0000")
+    monthly_expense_inr: Decimal = Decimal("0.0000")
+    existing_assets_inr: Decimal = Decimal("0.0000")
+    liabilities_inr: Decimal = Decimal("0.0000")
+    emergency_fund_months: int = 6
+    loss_tolerance_pct: Decimal = Decimal("10.0000")
+    experience_years: int = 2
+    risk_capacity_score: int = 50
+    risk_appetite_score: int = 50
+    expected_return_range: str = "5-7% p.a. (illustrative scenario)"
+    max_equity_pct: Decimal = Decimal("60.0000")
+    max_tactical_etf_pct: Decimal = Decimal("10.0000")
+    guardrail_notes: str = ""
+    questionnaire_json: str = "{}"
     assessed_at: datetime
 
 

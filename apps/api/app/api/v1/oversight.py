@@ -32,9 +32,12 @@ from app.models.oversight import (
     Grievance,
     GrievanceEvent,
     NotificationEvent,
+    PortfolioAlert,
+    PortfolioReviewLog,
     StatementReport,
 )
 from app.models.portfolio import Portfolio
+from app.schemas.analytics import PortfolioAlertOut, PortfolioReviewOut
 from app.schemas.common import PaginatedResponse
 from app.schemas.oversight import (
     AddGrievanceEventRequest,
@@ -105,6 +108,9 @@ def dashboard_summary(
                 1 for o in orders if o.status in {"EXECUTED", "PARTIALLY_EXECUTED"}
             ),
             "open_compliance_alerts": len(open_alerts),
+            "open_portfolio_alerts": len(
+                db.scalars(select(PortfolioAlert).where(PortfolioAlert.status == "OPEN")).all()
+            ),
             "open_grievances": len(open_grievances),
         }
 
@@ -582,3 +588,50 @@ def list_notifications(
         }
         for n in rows
     ]
+
+
+@router.get("/compliance/portfolio-alerts", response_model=list[PortfolioAlertOut])
+def list_all_portfolio_alerts(
+    status: str = Query(default=""),
+    _staff: User = Depends(require_roles("ADMIN", "COMPLIANCE", "OPERATIONS", "PORTFOLIO_MANAGER")),
+    db: Session = Depends(get_db),
+) -> list[PortfolioAlertOut]:
+    stmt = select(PortfolioAlert).order_by(PortfolioAlert.created_at.desc())
+    if status:
+        stmt = stmt.where(PortfolioAlert.status == status)
+    rows = db.scalars(stmt).all()
+    out: list[PortfolioAlertOut] = []
+    for a in rows:
+        p = db.get(Portfolio, a.portfolio_id)
+        c = db.get(Client, a.client_id)
+        out.append(
+            PortfolioAlertOut(
+                id=a.id,
+                portfolio_id=a.portfolio_id,
+                portfolio_code=p.portfolio_code if p else "",
+                client_id=a.client_id,
+                client_name=c.full_name if c else "",
+                alert_type=a.alert_type,
+                severity=a.severity,
+                metric_value=a.metric_value,
+                threshold_value=a.threshold_value,
+                status=a.status,
+                message=a.message,
+                resolution_notes=a.resolution_notes,
+                resolved_by_user_id=a.resolved_by_user_id,
+                created_at=a.created_at,
+                resolved_at=a.resolved_at,
+            )
+        )
+    return out
+
+
+@router.get("/compliance/portfolio-reviews", response_model=list[PortfolioReviewOut])
+def list_all_portfolio_reviews(
+    _staff: User = Depends(require_roles("ADMIN", "COMPLIANCE", "OPERATIONS", "PORTFOLIO_MANAGER")),
+    db: Session = Depends(get_db),
+) -> list[PortfolioReviewOut]:
+    rows = db.scalars(
+        select(PortfolioReviewLog).order_by(PortfolioReviewLog.created_at.desc()).limit(50)
+    ).all()
+    return [PortfolioReviewOut.model_validate(r) for r in rows]

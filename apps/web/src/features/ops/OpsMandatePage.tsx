@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
 import { apiFetch } from "../../lib/api";
 import { formatINR, formatIST } from "../../lib/format";
+import { RiskQuestionnaireCard } from "../../components/RiskQuestionnaireCard";
 import { Card, ErrorBanner, LoadingState, PageHeader, StatusBadge, SuccessBanner } from "../../components/ui";
 import type { ClientDetail, MandateVersion } from "../../types/api";
 
@@ -154,6 +155,10 @@ export function OpsMandatePage() {
             Create Mandate Version
           </button>
         </Card>
+      </div>
+
+      <div className="mt-6">
+        <RiskQuestionnaireCard clientId={id} client={clientQ.data} />
       </div>
 
       <Card title="Mandate Version History" className="mt-6">

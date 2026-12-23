@@ -19,7 +19,10 @@ from app.models.instruction import ClientInstruction, ProposalVersion
 from app.models.onboarding import Client, MandateVersion
 from app.models.portfolio import Instrument, InstrumentPrice, Portfolio
 from app.services.audit_service import record_audit_event
-from app.services.compliance_service import validate_instruments_and_evaluate_alerts
+from app.services.compliance_service import (
+    validate_instruments_and_evaluate_alerts,
+    validate_portfolio_exposure_guardrails,
+)
 
 
 def _as_utc(dt: datetime) -> datetime:
@@ -68,6 +71,10 @@ def record_valuation_snapshot(db: Session, *, portfolio: Portfolio) -> Valuation
         unrealized_pnl_inr=unrealized_pnl,
     )
     db.add(snap)
+    from app.services.monitoring_service import recompute_portfolio_metrics
+
+    db.flush()
+    recompute_portfolio_metrics(db, portfolio)
     return snap
 
 
@@ -141,6 +148,15 @@ def convert_instruction_to_orders(
     ]
     validate_instruments_and_evaluate_alerts(
         db, client=client, portfolio=portfolio, mandate=mandate, line_items=compliance_items
+    )
+    validate_portfolio_exposure_guardrails(
+        db,
+        client=client,
+        portfolio=portfolio,
+        proposed_lines=[
+            (db.get(Instrument, ln.instrument_id), ln.action, ln.amount_inr) for ln in version.lines
+        ],
+        exclude_proposal_version_id=version.id,
     )
 
     existing_order_count = len(db.scalars(select(Order)).all())

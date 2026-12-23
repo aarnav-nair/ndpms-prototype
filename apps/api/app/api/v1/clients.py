@@ -23,6 +23,7 @@ from app.models.onboarding import (
     RiskProfile,
 )
 from app.models.portfolio import Portfolio
+from app.schemas.analytics import RiskProfileAssessmentOut, RiskQuestionnaireRequest
 from app.schemas.common import PaginatedResponse
 from app.schemas.onboarding import (
     AcceptAgreementRequest,
@@ -42,6 +43,7 @@ from app.schemas.onboarding import (
 from app.schemas.portfolio import CashLedgerEntryOut
 from app.services.audit_service import record_audit_event
 from app.services.order_service import get_portfolio_cash_balance, record_valuation_snapshot
+from app.services.risk_profiling_service import assess_risk_questionnaire, list_risk_profile_history
 
 router = APIRouter(prefix="/clients", tags=["clients"])
 
@@ -585,3 +587,33 @@ def deposit_synthetic_cash(
     db.commit()
     db.refresh(entry)
     return CashLedgerEntryOut.model_validate(entry)
+
+
+@router.post("/{client_id}/profile", response_model=RiskProfileAssessmentOut, status_code=201)
+def submit_risk_questionnaire(
+    client_id: str,
+    payload: RiskQuestionnaireRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    correlation_id: str = Depends(get_correlation_id),
+) -> RiskProfileAssessmentOut:
+    client = assert_client_access(db, current_user, client_id)
+    return assess_risk_questionnaire(
+        db,
+        client=client,
+        payload=payload,
+        actor_user_id=current_user.id,
+        actor_role=",".join(current_user.role_names),
+        correlation_id=correlation_id,
+    )
+
+
+@router.get("/{client_id}/profile-history", response_model=list[RiskProfileOut])
+def get_risk_profile_history(
+    client_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[RiskProfileOut]:
+    assert_client_access(db, current_user, client_id)
+    rows = list_risk_profile_history(db, client_id)
+    return [RiskProfileOut.model_validate(r) for r in rows]

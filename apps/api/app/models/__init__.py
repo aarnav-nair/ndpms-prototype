@@ -29,10 +29,20 @@ from app.models.oversight import (
     FeeSchedule,
     Grievance,
     GrievanceEvent,
+    MomentumSignal,
     NotificationEvent,
+    PortfolioAlert,
+    PortfolioReviewLog,
     StatementReport,
 )
-from app.models.portfolio import Instrument, InstrumentPrice, Portfolio, PortfolioAllocation
+from app.models.portfolio import (
+    EtfScorecard,
+    EtfUniverseDetail,
+    Instrument,
+    InstrumentPrice,
+    Portfolio,
+    PortfolioAllocation,
+)
 
 __all__ = [
     "Agreement",
@@ -45,6 +55,8 @@ __all__ = [
     "ClientInstruction",
     "ComplianceAlert",
     "ComplianceRule",
+    "EtfScorecard",
+    "EtfUniverseDetail",
     "Execution",
     "FeeCalculation",
     "FeeLedgerEntry",
@@ -58,11 +70,14 @@ __all__ = [
     "KycCase",
     "KycDocument",
     "MandateVersion",
+    "MomentumSignal",
     "NotificationEvent",
     "Order",
     "OrderEvent",
     "Portfolio",
+    "PortfolioAlert",
     "PortfolioAllocation",
+    "PortfolioReviewLog",
     "Proposal",
     "ProposalLine",
     "ProposalVersion",

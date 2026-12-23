@@ -6,8 +6,8 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import AppError
 from app.models.execution import CashLedgerEntry, Holding, Order
-from app.models.onboarding import Client
-from app.models.oversight import ComplianceAlert, FeeLedgerEntry, StatementReport
+from app.models.onboarding import Client, RiskProfile
+from app.models.oversight import ComplianceAlert, FeeLedgerEntry, PortfolioAlert, StatementReport
 from app.models.portfolio import Instrument, InstrumentPrice, Portfolio
 from app.services.audit_service import record_audit_event
 from app.services.order_service import get_portfolio_cash_balance
@@ -26,6 +26,12 @@ def generate_portfolio_statement(
     if not portfolio:
         raise AppError("PORTFOLIO_NOT_FOUND", "Portfolio not found.", 404)
     client = db.get(Client, portfolio.client_id)
+
+    risk_profile = db.scalar(
+        select(RiskProfile)
+        .where(RiskProfile.client_id == portfolio.client_id)
+        .order_by(RiskProfile.assessed_at.desc())
+    )
 
     holdings = db.scalars(select(Holding).where(Holding.portfolio_id == portfolio.id)).all()
     holding_rows = []
@@ -71,6 +77,11 @@ def generate_portfolio_statement(
     alerts = db.scalars(
         select(ComplianceAlert).where(ComplianceAlert.portfolio_id == portfolio.id)
     ).all()
+    portfolio_alerts = db.scalars(
+        select(PortfolioAlert)
+        .where(PortfolioAlert.portfolio_id == portfolio.id)
+        .order_by(PortfolioAlert.created_at.desc())
+    ).all()
     cash_entries = db.scalars(
         select(CashLedgerEntry)
         .where(CashLedgerEntry.portfolio_id == portfolio.id)
@@ -92,6 +103,32 @@ def generate_portfolio_statement(
         "invested_cost_inr": str(total_cost),
         "unrealized_pnl_inr": str((total_holdings_val - total_cost).quantize(Decimal("0.0001"))),
         "total_accrued_fees_inr": str(sum((f.amount_inr for f in fees), Decimal("0.0000"))),
+        "risk_profile": {
+            "risk_category": risk_profile.risk_category if risk_profile else "UNASSESSED",
+            "horizon_years": risk_profile.horizon_years if risk_profile else None,
+            "expected_return_range": risk_profile.expected_return_range if risk_profile else "",
+            "max_equity_pct": str(risk_profile.max_equity_pct) if risk_profile else "60.0000",
+            "max_tactical_etf_pct": str(risk_profile.max_tactical_etf_pct)
+            if risk_profile
+            else "10.0000",
+        },
+        "risk_monitoring": {
+            "high_water_mark_inr": str(portfolio.high_water_mark_inr),
+            "current_drawdown_pct": str(portfolio.current_drawdown_pct),
+            "volatility_30d_pct": str(portfolio.volatility_30d_pct),
+            "benchmark_tracking_error_pct": str(portfolio.benchmark_tracking_error_pct),
+            "open_portfolio_alerts": sum(1 for a in portfolio_alerts if a.status == "OPEN"),
+            "alerts": [
+                {
+                    "alert_type": a.alert_type,
+                    "severity": a.severity,
+                    "status": a.status,
+                    "metric_value": str(a.metric_value),
+                    "message": a.message,
+                }
+                for a in portfolio_alerts[:10]
+            ],
+        },
         "holdings": holding_rows,
         "recent_orders": [
             {

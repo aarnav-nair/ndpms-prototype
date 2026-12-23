@@ -5,6 +5,8 @@ import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { useAuth } from "../../app/auth-context";
 import { apiFetch } from "../../lib/api";
 import { formatINR, formatIST, formatUnits } from "../../lib/format";
+import { MonitoringAndMomentumPanel } from "../../components/MonitoringAndMomentumPanel";
+import { RiskQuestionnaireCard } from "../../components/RiskQuestionnaireCard";
 import {
   Card,
   EmptyState,
@@ -152,6 +154,9 @@ export function PortalOnboardingPage() {
           )}
         </Card>
       </div>
+      <div className="mt-6">
+        <RiskQuestionnaireCard clientId={cid} client={c} />
+      </div>
     </div>
   );
 }
@@ -280,6 +285,7 @@ export function PortalPortfolioPage() {
           </div>
         </Card>
       </div>
+      <MonitoringAndMomentumPanel portfolioId={p.id} isStaffView={false} />
     </div>
   );
 }

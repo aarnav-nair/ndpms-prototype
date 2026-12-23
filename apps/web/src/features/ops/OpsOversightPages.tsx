@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { apiFetch } from "../../lib/api";
 import { formatINR, formatIST, formatUnits } from "../../lib/format";
+import { MonitoringAndMomentumPanel } from "../../components/MonitoringAndMomentumPanel";
 import { Card, ErrorBanner, LoadingState, PageHeader, StatusBadge, SuccessBanner } from "../../components/ui";
 import type {
   AuditEventItem,
@@ -13,6 +14,7 @@ import type {
   FeeScheduleItem,
   GrievanceItem,
   HoldingItem,
+  PortfolioAlertItem,
   PortfolioItem,
   StatementItem,
   UserSummary,
@@ -78,7 +80,9 @@ export function OpsHoldingsPage() {
         </div>
       </Card>
 
-      <Card title="Client-Wise Cash Ledger">
+      <MonitoringAndMomentumPanel portfolioId={id} isStaffView={true} />
+
+      <Card title="Client-Wise Cash Ledger" className="mt-6">
         <div className="space-y-2 text-xs">
           {(cashQ.data || []).map((c) => (
             <div key={c.id} className="flex flex-wrap justify-between gap-2 border-b border-[var(--border-subtle)]/60 py-2">
@@ -210,7 +214,26 @@ export function OpsCompliancePage() {
   const qc = useQueryClient();
   const [msg, setMsg] = useState<string | null>(null);
   const alertsQ = useQuery({ queryKey: ["compliance-alerts"], queryFn: () => apiFetch<ComplianceAlertItem[]>("/compliance/alerts") });
+  const portAlertsQ = useQuery({ queryKey: ["portfolio-alerts-all"], queryFn: () => apiFetch<PortfolioAlertItem[]>("/compliance/portfolio-alerts") });
   const rulesQ = useQuery({ queryKey: ["compliance-rules"], queryFn: () => apiFetch<ComplianceRuleItem[]>("/compliance/rules") });
+  const scanAllMut = useMutation({
+    mutationFn: () => apiFetch("/portfolios/monitor/scan", { method: "POST" }),
+    onSuccess: () => {
+      setMsg("All active portfolios scanned for drawdown & volatility alerts.");
+      qc.invalidateQueries({ queryKey: ["portfolio-alerts-all"] });
+    },
+  });
+  const resolvePortAlertMut = useMutation({
+    mutationFn: ({ pid, aid }: { pid: string; aid: string }) =>
+      apiFetch(`/portfolios/${pid}/alerts/${aid}/resolve`, {
+        method: "PATCH",
+        body: JSON.stringify({ resolution_notes: "Resolved by Compliance review in demo." }),
+      }),
+    onSuccess: () => {
+      setMsg("Portfolio monitoring alert resolved.");
+      qc.invalidateQueries({ queryKey: ["portfolio-alerts-all"] });
+    },
+  });
 
   const resolveMut = useMutation({
     mutationFn: (id: string) =>
@@ -253,6 +276,47 @@ export function OpsCompliancePage() {
                   className="rounded-lg border border-[var(--border-strong)] px-3 py-1.5 font-semibold hover:bg-[var(--bg-subtle)]"
                 >
                   Resolve
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      <Card
+        title="Portfolio Drawdown & Volatility Alerts"
+        subtitle="Non-discretionary risk monitoring alerts (zero automated trading)."
+        className="mb-6"
+        actions={
+          <button
+            type="button"
+            disabled={scanAllMut.isPending}
+            onClick={() => scanAllMut.mutate()}
+            className="rounded-lg border border-[var(--border-strong)] bg-white px-3 py-1.5 text-xs font-semibold hover:bg-[var(--bg-subtle)]"
+          >
+            {scanAllMut.isPending ? "Scanning..." : "Scan All Portfolios"}
+          </button>
+        }
+      >
+        <div className="space-y-2.5 text-xs">
+          {(portAlertsQ.data || []).map((pa) => (
+            <div key={pa.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] p-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <StatusBadge status={pa.severity} />
+                  <StatusBadge status={pa.status} />
+                  <span className="font-mono font-semibold">{pa.portfolio_code}</span>
+                  <span className="text-[var(--ink-muted)]">{pa.client_name}</span>
+                </div>
+                <div className="mt-1">{pa.message}</div>
+              </div>
+              {pa.status === "OPEN" && (
+                <button
+                  type="button"
+                  onClick={() => resolvePortAlertMut.mutate({ pid: pa.portfolio_id, aid: pa.id })}
+                  className="rounded-lg border border-[var(--border-strong)] px-3 py-1.5 font-semibold hover:bg-[var(--bg-subtle)]"
+                >
+                  Resolve Alert
                 </button>
               )}
             </div>

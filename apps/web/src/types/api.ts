@@ -47,6 +47,21 @@ export interface RiskProfile {
   horizon_years: number;
   investment_objective: string;
   liquidity_need: string;
+  goals_json?: string;
+  monthly_income_inr?: string;
+  monthly_expense_inr?: string;
+  existing_assets_inr?: string;
+  liabilities_inr?: string;
+  emergency_fund_months?: number;
+  loss_tolerance_pct?: string;
+  experience_years?: number;
+  risk_capacity_score?: number;
+  risk_appetite_score?: number;
+  expected_return_range?: string;
+  max_equity_pct?: string;
+  max_tactical_etf_pct?: string;
+  guardrail_notes?: string;
+  questionnaire_json?: string;
   assessed_at: string;
 }
 
@@ -110,6 +125,9 @@ export interface InstrumentItem {
   is_synthetic: boolean;
   latest_price_inr: string | null;
   latest_priced_at: string | null;
+  etf_selection_status?: string | null;
+  etf_is_excluded?: boolean | null;
+  etf_rationale?: string | null;
 }
 
 export interface PortfolioItem {
@@ -121,6 +139,12 @@ export interface PortfolioItem {
   name: string;
   currency: string;
   initial_investment_inr: string;
+  high_water_mark_inr?: string;
+  last_value_inr?: string;
+  current_drawdown_pct?: string;
+  volatility_30d_pct?: string;
+  benchmark_tracking_error_pct?: string;
+  last_monitored_at?: string | null;
   status: string;
   created_at: string;
   allocations: {
@@ -344,4 +368,160 @@ export interface AuditEventItem {
   new_state: string;
   correlation_id: string;
   created_at: string;
+}
+
+
+export interface EtfEvaluationItem {
+  instrument_id: string;
+  code: string;
+  name: string;
+  instrument_type: string;
+  amc_name: string;
+  isin: string;
+  ticker: string;
+  asset_class: string;
+  primary_index: string;
+  provider: string;
+  replication_method: string;
+  expense_ratio_pct: string;
+  aum_cr: string;
+  avg_daily_volume_cr: string;
+  bid_ask_spread_pct: string;
+  tracking_error_pct: string;
+  tracking_diff_pct: string;
+  last_price_inr: string;
+  inav_inr: string;
+  premium_discount_pct: string;
+  top10_concentration_pct: string;
+  sector_weights: Record<string, number>;
+  counterparty_risk_flag: boolean;
+  zero_volume_flag: boolean;
+  is_tactical_momentum: boolean;
+  cost_score: string;
+  liquidity_score: string;
+  composite_rank_score: string;
+  is_excluded: boolean;
+  selection_status: string;
+  flags: string[];
+  excluded_reasons: string[];
+  rationale_summary: string;
+  evaluated_at: string;
+}
+
+export interface RiskProfileAssessment {
+  id: string;
+  client_id: string;
+  score: number;
+  risk_category: string;
+  horizon_years: number;
+  investment_objective: string;
+  liquidity_need: string;
+  goals: string[];
+  monthly_income_inr: string;
+  monthly_expense_inr: string;
+  existing_assets_inr: string;
+  liabilities_inr: string;
+  emergency_fund_months: number;
+  loss_tolerance_pct: string;
+  experience_years: number;
+  risk_capacity_score: number;
+  risk_appetite_score: number;
+  expected_return_range: string;
+  max_equity_pct: string;
+  max_tactical_etf_pct: string;
+  guardrail_notes: string;
+  warnings: string[];
+  assessed_at: string;
+}
+
+export interface PortfolioAlertItem {
+  id: string;
+  portfolio_id: string;
+  portfolio_code: string;
+  client_id: string;
+  client_name: string;
+  alert_type: string;
+  severity: string;
+  metric_value: string;
+  threshold_value: string;
+  status: string;
+  message: string;
+  resolution_notes: string;
+  resolved_by_user_id: string | null;
+  created_at: string;
+  resolved_at: string | null;
+}
+
+export interface PortfolioReviewItem {
+  id: string;
+  portfolio_id: string;
+  client_id: string;
+  review_cadence: string;
+  period_label: string;
+  portfolio_return_pct: string;
+  drawdown_pct: string;
+  summary_notes: string;
+  reviewer_user_id: string;
+  created_at: string;
+}
+
+export interface PortfolioMonitoringSummary {
+  portfolio_id: string;
+  portfolio_code: string;
+  client_id: string;
+  client_name: string;
+  high_water_mark_inr: string;
+  last_value_inr: string;
+  current_drawdown_pct: string;
+  volatility_30d_pct: string;
+  benchmark_tracking_error_pct: string;
+  review_threshold_pct: string;
+  high_risk_threshold_pct: string;
+  open_alerts_count: number;
+  last_monitored_at: string | null;
+  alerts: PortfolioAlertItem[];
+  reviews: PortfolioReviewItem[];
+}
+
+export interface MomentumScoreComponent {
+  indicator: string;
+  value: string;
+  points: number;
+  note: string;
+}
+
+export interface MomentumSignalItem {
+  id: string | null;
+  instrument_id: string;
+  instrument_code: string;
+  instrument_name: string;
+  portfolio_id: string | null;
+  as_of_date: string | null;
+  score: number;
+  signal: string;
+  state_label: string;
+  price_inr: string | null;
+  sma_50: string | null;
+  sma_200: string | null;
+  macd_line: string | null;
+  macd_signal: string | null;
+  macd_hist: string | null;
+  rsi_14: string | null;
+  adx_14: string | null;
+  plus_di_14: string | null;
+  minus_di_14: string | null;
+  return_3m_pct: string | null;
+  return_6m_pct: string | null;
+  return_12m_pct: string | null;
+  threshold_score: number;
+  breakdown: MomentumScoreComponent[];
+  rationale: string;
+  computed_at: string;
+}
+
+export interface PortfolioMomentumResponse {
+  portfolio_id: string;
+  portfolio_code: string;
+  threshold_score: number;
+  items: MomentumSignalItem[];
 }

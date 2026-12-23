@@ -106,3 +106,5 @@ npm run build
 - [Product Requirements](docs/requirements/product-requirements.md) & [Compliance Matrix](docs/requirements/compliance-to-control-matrix.md)
 - [System Architecture](docs/architecture/system-architecture.md) | [Database Design](docs/architecture/database-design.md) | [Threat Model](docs/architecture/threat-model.md)
 - [Demo Script](docs/implementation/demo-script.md) | [Test Plan & Results](docs/implementation/test-plan-and-results.md)
+
+- [ETF Selection, Risk Profiling, Monitoring & Momentum Methodology](docs/research/09-etf-momentum-and-risk-methodology.md)

@@ -69,3 +69,19 @@ All 4xx/5xx responses return:
 - `GET /api/v1/statements` / `POST /api/v1/statements/generate` (`ADMIN`, `OPERATIONS`, `INVESTOR` own) / `GET /api/v1/statements/{id}/download`
 - `GET /api/v1/audit-events` (`ADMIN`, `COMPLIANCE`, `OPERATIONS`) — Read-only, filterable, paginated.
 - `GET /api/v1/dashboard/summary` (Role-tailored KPIs for Ops or Investor).
+
+
+## 8. ETF Due Diligence, Risk Profiling, Monitoring & Momentum
+
+- `GET /api/v1/etfs` ? List evaluated ETF universe (`ELIGIBLE`/`EXCLUDED`, Cost & Liquidity scores, rationale).
+- `POST /api/v1/etfs/{instrument_id}/evaluate` (`ADMIN`, `PORTFOLIO_MANAGER`, `OPERATIONS`, `COMPLIANCE`) ? Recompute ETF scorecard.
+- `PUT /api/v1/etfs/{instrument_id}/details` (`ADMIN`, `OPERATIONS`) ? Upsert ETF metadata (`etf_universe`) & re-evaluate.
+- `GET /api/v1/etfs/{instrument_id}/momentum/history` ? Historical `MomentumSignal` snapshots for an instrument.
+- `POST /api/v1/clients/{client_id}/profile` ? Submit client risk questionnaire; computes Risk Capacity vs. Appetite, `CONSERVATIVE`/`MODERATELY_CONSERVATIVE` classification, and equity/tactical ETF ceilings.
+- `GET /api/v1/clients/{client_id}/profile-history` ? Historical risk assessments for a client.
+- `GET /api/v1/portfolios/{portfolio_id}/monitoring` ? High-water mark, current drawdown %, 30d volatility, benchmark TE, alerts, and review logs.
+- `POST /api/v1/portfolios/{portfolio_id}/monitor` / `POST /api/v1/portfolios/monitor/scan` ? Recompute drawdown/volatility metrics & raise non-discretionary alerts.
+- `GET /api/v1/portfolios/{portfolio_id}/alerts` & `PATCH /api/v1/portfolios/{portfolio_id}/alerts/{alert_id}/resolve` ? List/resolve drawdown & volatility alerts.
+- `GET /api/v1/portfolios/{portfolio_id}/reviews` & `POST /api/v1/portfolios/{portfolio_id}/reviews` ? Monthly internal / quarterly client review logs.
+- `GET /api/v1/portfolios/{portfolio_id}/momentum` & `POST /api/v1/portfolios/{portfolio_id}/momentum/refresh` ? Compute & persist transparent 0?100 momentum scores (`SMA`, `MACD`, `RSI`, `ADX`, `3M/6M/12M` returns).
+- `GET /api/v1/compliance/portfolio-alerts` & `GET /api/v1/compliance/portfolio-reviews` ? Staff-wide portfolio monitoring views.

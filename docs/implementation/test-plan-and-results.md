@@ -24,3 +24,12 @@
 
 1. **Docker PostgreSQL 16 Verification:** Not executed on this machine because `docker` and `psql` are not installed locally (`docker-compose.yml` and `psycopg` driver are configured; runtime verification used the documented SQLite fallback `ndpms_demo.db`).
    - Exact command for Docker-enabled hosts: `docker compose up -d && cd apps\api && python -m alembic upgrade head && python ..\..\scripts\seed_demo_data.py && python -m pytest -v`
+
+
+## Extended Quantitative & Governance Test Coverage (Dec 2026)
+
+- **`test_etf_selection.py`:** Verifies ETF Fit/Efficiency/Tradability scoring, hard-exclusion of thin-liquidity/wide-spread ETFs (`DEMO-ETF-SMALL-001`), 422 blocking in portfolio allocation, and RBAC restriction on re-evaluation.
+- **`test_risk_profiling_and_guardrails.py`:** Verifies cross-investor IDOR blocking, `CONSERVATIVE` (60% equity / 10% tactical cap) vs `MODERATELY_CONSERVATIVE` (80% equity / 20% tactical cap) classification, 422 enforcement on equity cap breach, and assessment history persistence.
+- **`test_monitoring_and_alerts.py`:** Verifies simulated drawdown alert detection, RBAC on alert resolution, monthly internal review logging, and quarterly statement enrichment with `risk_monitoring` and `high_water_mark_inr`.
+- **`test_momentum_strategy.py`:** Verifies `DATA_UNAVAILABLE` safe failure (< 200 bars), uptrend (`BUY_HOLD`/`HOLD`), breakdown (`EXIT_RECOMMENDED` < 50), and `GET/POST /momentum` API snapshot history.
+- **Frontend Vitest (`App.test.tsx`):** Added component tests for ETF `ELIGIBLE`/`EXCLUDED` badges on `OpsInstrumentsPage` and drawdown alert + momentum `EXIT_RECOMMENDED` badge rendering in `MonitoringAndMomentumPanel`.
